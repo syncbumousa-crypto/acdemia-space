@@ -29,11 +29,17 @@
       if (d.n === 'theme') applyTheme(d.d);
       if (d.n === 'progress') paintDone(d.d);
       if (d.n === 'bank') countQ();
+      if (d.n === 'zoom') { ctx.zoom = +d.d || 1; if (!(on.zoom || []).length) applyZoom(ctx.zoom); }
+      if (d.n === 'view') ctx.view = d.d;
       if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 8, behavior: 'smooth' }); }   /* لا ‎scrollIntoView‎: يمرّر صفحةَ الموقع من فوقه أيضًا */
       emit(d.n, d.d);
     }
   });
 
+  /* التكبيرُ من شريط المساحة: إن لم تتولَّه الصفحة (‎onZoom‎) يُكبَّر جسمُها */
+  function applyZoom(z) { const b = document.body; if (b) b.style.zoom = z === 1 ? '' : String(z); }
+  /* موضعُ التمرير يُحفظ عند الموقع فيعود إليه بعد أيّ إعادة رسم */
+  let scT = 0; addEventListener('scroll', () => { clearTimeout(scT); scT = setTimeout(() => post({ t: 'ac:scroll', y: scrollY }), 250); }, { passive: true });
   const academia = {
     version: 1,
     page: AC.page, pages: AC.pages || [],
@@ -46,6 +52,7 @@
     bank: { count: keys => call('bank.count', keys), open: keys => call('bank.open', keys), quiz: keys => call('bank.quiz', keys) },
     progress: { items: (folder, items) => call('progress.items', { folder, items }), done: (key, v = true) => call('progress.done', { key, v: !!v }), get: () => call('progress.get') },
     onProgress: sub('progress'),
+    view: () => ctx.view || 'tree', onView: sub('view'), zoom: () => ctx.zoom || 1, onZoom: sub('zoom'),
     timer: { start: f => call('timer.start', f), stop: f => call('timer.stop', f) },
     store: { get: k => call('store.get', k), set: (k, v) => call('store.set', { k, v }) },
   };
@@ -107,7 +114,8 @@
     const k = el.getAttribute('data-ac-done'), v = 'checked' in el ? el.checked : !doneSet.has(k);
     v ? doneSet.add(k) : doneSet.delete(k); academia.progress.done(k, v).catch(() => {});
   }, true);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { wire(); academia.ready(); }); else { wire(); academia.ready(); }
+  const boot = () => { wire(); if (ctx.zoom && ctx.zoom !== 1) applyZoom(ctx.zoom); if (ctx.scroll) requestAnimationFrame(() => scrollTo(0, ctx.scroll)); academia.ready(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
   /* نبضُ الصفحة: إن انقطع عرف الموقعُ أنّها علّقت */
   setInterval(() => post({ t: 'ac:hb', from: 'page' }), 2000);
