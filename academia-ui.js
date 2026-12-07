@@ -2,7 +2,7 @@
    مكوّناتُ أكاديميا الجاهزة (ROADMAP-MCP2 م٣) — تُحقن في كلّ صفحة مساحة
    ---------------------------------------------------------------------
    ليكتب المساعدُ أقلّ ويبقى الشكلُ موحّدًا مع الموقع، بالوضعين الفاتح والداكن:
-     <ac-formula> · <ac-steps> · <ac-tree> · <ac-card> · <ac-youtube> · <ac-q> · <ac-page>
+     <ac-formula> · <ac-steps> · <ac-tree> · <ac-card> · <ac-youtube> · <ac-q> · <ac-page> · <ac-canvas>
    ===================================================================== */
 (() => {
   'use strict';
@@ -48,7 +48,12 @@ ac-youtube iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 ac-q,[data-ac-q]{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;font-size:11px;cursor:pointer;color:var(--ac-red);border:1.3px solid var(--ac-red);background:color-mix(in srgb,var(--ac-red) 12%,var(--ac-box));box-sizing:border-box;vertical-align:middle}
 ac-q:empty,[data-ac-q]:empty{display:none}
 ac-page,[data-ac-page]{cursor:pointer;color:var(--ac-teal);text-decoration:underline;text-underline-offset:3px}
-.ac-is-done{opacity:.6}`;
+.ac-is-done{opacity:.6}
+ac-canvas{display:block;position:fixed;inset:0;overflow:hidden;touch-action:none;contain:strict;cursor:grab;user-select:none;-webkit-user-select:none}
+ac-canvas.is-pan{cursor:grabbing}
+ac-canvas>.acv-grid{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+ac-canvas>.acv-sheet{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;cursor:auto;user-select:text;-webkit-user-select:text}
+ac-canvas.is-sharp>.acv-sheet{will-change:auto}`;
   const st = document.createElement('style'); st.id = 'ac-ui'; st.textContent = CSS;
   (document.head || document.documentElement).appendChild(st);
 
@@ -92,6 +97,89 @@ ac-page,[data-ac-page]{cursor:pointer;color:var(--ac-teal);text-decoration:under
       const go = () => { if (this.querySelector('iframe')) return; const s = +this.getAttribute('start') || 0;
         this.insertAdjacentHTML('beforeend', `<iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0${s ? '&start=' + s : ''}" title="YouTube" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`); };
       if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: '400px' }); io.observe(this); } else go();
+    }
+  });
+  /* ===== لوحٌ يُسحب ويُكبَّر — خفيف =====
+     ‏<ac-canvas width="3600"> … </ac-canvas>: يملأ المساحة، والمحتوى ورقةٌ بالعرض المعطى.
+     لماذا هو أخفّ من لوحٍ يكتبه كلُّ مساعدٍ بنفسه (قيس على صفحةٍ حقيقيّة):
+       · الورقةُ طبقةٌ مركّبة (‎will-change: transform‎): السحبُ تحريكُ طبقةٍ لا إعادةُ رسم — مهما كثرت الظلالُ والتدرّجات
+       · كلُّ الحركات تُجمع في إطار رسمٍ واحد (‎requestAnimationFrame‎) لا مع كلّ حدث عجلة
+       · النقاطُ تُرسم على ‎<canvas>‎ بقدر الشاشة — لا خلفيةٌ تتغيّر ‎background-size‎ معها (تعيد رسمَ الصفحة كلّها)
+       · بعد سكون التكبير تُعاد الطبقةُ حادّةً مرّةً واحدة
+       · تغيّرُ حجم المساحة (فتحُ الكتاب أو البنك بجانبها) لا يُعيد «الملاءمة» ولا يرمي موضعَ القارئ — يُبقي مركزَ نظره
+     والتكبيرُ من شريط أكاديميا (‎academia.onZoom‎) يُكبّر الورقةَ نفسَها حول المركز */
+  customElements.define('ac-canvas', class extends HTMLElement {
+    connectedCallback() { if (this._r) return; this._r = 1; later(() => this.build()); }
+    build() {
+      const W = Math.max(200, +this.getAttribute('width') || 1600), GAP = Math.max(8, +this.getAttribute('grid') || 28);
+      const sheet = document.createElement('div'); sheet.className = 'acv-sheet'; sheet.style.width = W + 'px';
+      while (this.firstChild) sheet.appendChild(this.firstChild);
+      const grid = document.createElement('canvas'); grid.className = 'acv-grid';
+      this.append(grid, sheet);
+      let s = 1, x = 0, y = 0, base = 1, touched = false, raf = 0, sharpT = 0, vw = 0, vh = 0;
+      const g = grid.getContext('2d');
+      const drawGrid = () => {
+        const dpr = Math.min(2, devicePixelRatio || 1);
+        if (grid.width !== Math.round(vw * dpr) || grid.height !== Math.round(vh * dpr)) { grid.width = Math.round(vw * dpr); grid.height = Math.round(vh * dpr); }
+        g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, vw, vh);
+        let step = GAP * s; while (step < 10) step *= 2;
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+        g.fillStyle = dark ? 'rgba(207,216,210,.22)' : 'rgba(44,94,101,.32)';
+        const r = Math.max(.6, Math.min(1.4, s)), ox = ((x % step) + step) % step, oy = ((y % step) + step) % step;
+        for (let a = ox; a < vw; a += step) for (let b = oy; b < vh; b += step) g.fillRect(a - r / 2, b - r / 2, r, r);
+      };
+      const paint = () => { raf = 0; sheet.style.transform = `translate3d(${x}px,${y}px,0) scale(${s})`; drawGrid(); };
+      const req = () => { if (!raf) raf = requestAnimationFrame(paint); };
+      const sharp = () => { this.classList.remove('is-sharp'); clearTimeout(sharpT);
+        sharpT = setTimeout(() => { this.classList.add('is-sharp'); requestAnimationFrame(() => this.classList.remove('is-sharp')); }, 220); };
+      const fit = () => { base = Math.min(1.5, (vw - 32) / W) || 1; s = base; x = (vw - W * s) / 2; y = 16; req(); };
+      const zoomAt = (n, cx, cy) => { n = Math.min(4, Math.max(.12, n)); const f = n / s; x = cx - (cx - x) * f; y = cy - (cy - y) * f; s = n; req(); sharp(); };
+      this.fit = () => { touched = false; fit(); sharp(); };
+      this.zoomTo = z => zoomAt(base * z, vw / 2, vh / 2);
+      new ResizeObserver(() => {
+        const nw = this.clientWidth, nh = this.clientHeight; if (!nw || !nh) return;
+        if (!vw || !touched) { vw = nw; vh = nh; fit(); return; }
+        x += (nw - vw) / 2; y += (nh - vh) / 2; vw = nw; vh = nh; req();   /* يبقى مركزُ النظر مكانه */
+      }).observe(this);
+      this.addEventListener('wheel', e => {
+        e.preventDefault(); touched = true;
+        if (e.ctrlKey || e.metaKey) zoomAt(s * Math.exp(-e.deltaY * .01), e.clientX, e.clientY);
+        else { x -= e.deltaX; y -= e.deltaY; req(); }
+      }, { passive: false });
+      let gs = 1; this.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; });
+      this.addEventListener('gesturechange', e => { e.preventDefault(); touched = true; zoomAt(s * e.scale / gs, e.clientX, e.clientY); gs = e.scale; });
+      const pts = new Map(); let pinch = 0;
+      const skip = t => t.closest('input,textarea,select,button,a,iframe,video,[contenteditable],ac-card,ac-youtube,[data-ac-q],[data-ac-page],[data-ac-done]');
+      this.addEventListener('pointerdown', e => {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (pts.size === 0 && skip(e.target)) return;
+        if (e.pointerType === 'mouse' && e.target !== this && e.target !== sheet && getSelection().toString()) return;
+        pts.set(e.pointerId, [e.clientX, e.clientY]); touched = true; this._moved = false;
+        if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+      });
+      this.addEventListener('pointermove', e => {
+        const p = pts.get(e.pointerId); if (!p) return;
+        if (pts.size === 1) {
+          const dx = e.clientX - p[0], dy = e.clientY - p[1];
+          if (!this.classList.contains('is-pan')) { if (Math.abs(dx) + Math.abs(dy) < 4) return; this.classList.add('is-pan'); this._moved = true; try { this.setPointerCapture(e.pointerId); } catch (er) {} }
+          x += dx; y += dy; pts.set(e.pointerId, [e.clientX, e.clientY]); req();
+        } else if (pts.size === 2) {
+          pts.set(e.pointerId, [e.clientX, e.clientY]); const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+          if (pinch) zoomAt(s * d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d;
+        }
+      });
+      const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (!pts.size) this.classList.remove('is-pan'); };
+      this.addEventListener('pointerup', up); this.addEventListener('pointercancel', up);
+      /* نقرُ الأرضيّة لا يُعدّ نقرًا على محتوى بعد السحب */
+      this.addEventListener('click', e => { if (this._moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+      this.addEventListener('dblclick', e => { if (e.target === this || e.target === grid) this.fit(); });
+      new MutationObserver(drawGrid).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      if (window.academia && academia.onZoom) {
+        academia.onZoom(z => { touched = true; this.zoomTo(+z || 1); });
+        /* إن سبق الجسرُ فكبّر الجسمَ (تكبيرٌ محفوظ): يُعاد إلى اللوح */
+        const z0 = +academia.zoom() || 1; if (document.body) document.body.style.zoom = '';
+        if (z0 !== 1) setTimeout(() => { touched = true; this.zoomTo(z0); }, 80);
+      }
     }
   });
   customElements.define('ac-q', class extends HTMLElement {
