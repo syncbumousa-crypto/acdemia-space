@@ -28,6 +28,7 @@
     else if (d.t === 'ac:ev' && typeof d.n === 'string') {
       if (d.n === 'theme') applyTheme(d.d);
       if (d.n === 'progress') paintDone(d.d);
+      if (d.n === 'bank') countQ();
       if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       emit(d.n, d.d);
     }
@@ -73,6 +74,11 @@
       if ('checked' in el) el.checked = v; el.classList.toggle('ac-is-done', v);
     });
   }
+  /* شاراتُ الأسئلة (وتُعاد حين يتغيّر البنك) */
+  function countQ() {
+    const qs = [...document.querySelectorAll('[data-ac-q]')], keys = [...new Set(qs.map(el => el.getAttribute('data-ac-q')))];
+    if (keys.length) academia.bank.count(keys).then(n => qs.forEach(el => { const c = n && n[el.getAttribute('data-ac-q')]; if (!el.dataset.acOwn) { if (el.textContent.trim() && !el.dataset.acCnt) { el.dataset.acOwn = 1; return; } el.dataset.acCnt = 1; el.textContent = c ? String(c) : ''; } el.classList.toggle('ac-has-q', !!c); })).catch(() => {});
+  }
   function wire() {
     /* المجلداتُ ونقاطُ الاكتمال تُعلن للموقع */
     const fs = [...document.querySelectorAll('[data-ac-folder]')].map((el, i) => ({ key: el.getAttribute('data-ac-folder'), title: el.getAttribute('data-ac-title') || '', num: el.getAttribute('data-ac-num') || String(i + 1) }));
@@ -83,9 +89,7 @@
       (byF[fk] || (byF[fk] = [])).push({ key: el.getAttribute('data-ac-item'), min: +el.getAttribute('data-ac-min') || 0 });
     });
     Object.keys(byF).forEach(fk => academia.progress.items(fk, byF[fk]).catch(() => {}));
-    /* شاراتُ الأسئلة */
-    const qs = [...document.querySelectorAll('[data-ac-q]')], keys = [...new Set(qs.map(el => el.getAttribute('data-ac-q')))];
-    if (keys.length) academia.bank.count(keys).then(n => qs.forEach(el => { const c = n && n[el.getAttribute('data-ac-q')]; if (!el.textContent.trim()) el.textContent = c ? String(c) : ''; el.classList.toggle('ac-has-q', !!c); })).catch(() => {});
+    countQ();
     academia.progress.get().then(paintDone).catch(() => {});
   }
   document.addEventListener('click', e => {
