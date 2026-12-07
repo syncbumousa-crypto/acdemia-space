@@ -42,7 +42,11 @@
   if (!parentOrigin && document.referrer) { try { parentOrigin = new URL(document.referrer).origin; } catch (e) {} }
   if (parentOrigin && !okOrigin(parentOrigin)) return;   /* مضمَّنٌ في غير الموقع: لا شيء */
 
-  const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-downloads allow-presentation';
+  /* ‎allow-same-origin‎ هنا مقصود: بلا أصلٍ حقيقيٍّ تنكسر المواقعُ المضمَّنة (يوتيوب) وكلُّ ما يحتاج تخزينًا — والقيدُ يسري على
+     كلّ إطارٍ داخل الصفحة. فأصلُ الصفحة أصلُ المشغّل (github.io)، وحدُّ العزل الحقيقيّ هو **الموقعُ المنفصل** عن acdemia.com:
+     لا ترى منه شيئًا مهما فعلت هنا. والموقعُ (لا المشغّل) هو من يفحص رسائلَ الجسر ويحدّ عددها، ويقيّد إطارَ المشغّل نفسَه
+     بـ‎sandbox‎ بلا ‎allow-top-navigation‎ — فلا تحويلَ لصفحة الموقع ولو عبثت الصفحةُ بالمشغّل */
+  const SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-downloads allow-presentation';
   const ALLOW = 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; camera; microphone; geolocation';
   const MAX_MSG = 512 * 1024, MAX_RATE = 60;   /* حجمُ الرسالة · عددُها في الثانية */
 
