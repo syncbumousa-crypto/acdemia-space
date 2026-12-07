@@ -29,7 +29,7 @@
       if (d.n === 'theme') applyTheme(d.d);
       if (d.n === 'progress') paintDone(d.d);
       if (d.n === 'bank') countQ();
-      if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 8, behavior: 'smooth' }); }   /* لا ‎scrollIntoView‎: يمرّر صفحةَ الموقع من فوقه أيضًا */
       emit(d.n, d.d);
     }
   });
