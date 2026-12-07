@@ -53,7 +53,11 @@
   const toParent = m => { if (parentOrigin) parent.postMessage(m, parentOrigin); };
 
   /* مكتبةُ الجسر تُحقن في كلّ صفحة — تُجلب مرّةً من النطاق نفسِه */
-  const sdkReady = fetch('academia.js', { cache: 'force-cache' }).then(r => r.text()).then(t => { sdk = t; }).catch(() => {});
+  let ui = '';
+  const sdkReady = Promise.all([
+    fetch('academia.js', { cache: 'no-cache' }).then(r => r.text()).then(t => { sdk = t; }).catch(() => {}),
+    fetch('academia-ui.js', { cache: 'no-cache' }).then(r => r.text()).then(t => { ui = t; }).catch(() => {}),   /* المكوّناتُ الجاهزة (م٣) */
+  ]);
 
   const MIME = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
@@ -102,7 +106,7 @@
     /* الجسرُ أوّلَ شيءٍ في الرأس، ومعه سياقُ المساحة */
     const head = doc.head || doc.documentElement.insertBefore(doc.createElement('head'), doc.body);
     const boot = doc.createElement('script');
-    boot.textContent = `window.__AC__=${JSON.stringify({ page: path, pages: Object.keys(files).filter(p => /\.html?$/i.test(p)), ctx }).replace(/</g, '\\u003c')};\n` + sdk;
+    boot.textContent = `window.__AC__=${JSON.stringify({ page: path, pages: Object.keys(files).filter(p => /\.html?$/i.test(p)), ctx }).replace(/</g, '\\u003c')};\n` + sdk + '\n' + ui;
     head.insertBefore(boot, head.firstChild);
     if (!doc.querySelector('meta[charset]')) { const m = doc.createElement('meta'); m.setAttribute('charset', 'utf-8'); head.insertBefore(m, head.firstChild); }
     return '<!doctype html>\n' + doc.documentElement.outerHTML;

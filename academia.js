@@ -28,6 +28,7 @@
     else if (d.t === 'ac:ev' && typeof d.n === 'string') {
       if (d.n === 'theme') applyTheme(d.d);
       if (d.n === 'progress') paintDone(d.d);
+      if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       emit(d.n, d.d);
     }
   });
