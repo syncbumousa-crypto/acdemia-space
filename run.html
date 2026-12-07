@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="referrer" content="no-referrer">
 <title>Academia space runner</title>
 <style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
@@ -115,7 +114,7 @@
     const idle = document.getElementById('idle'); if (idle) idle.remove();
     const f = document.createElement('iframe');
     f.id = 'f'; f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
-    f.setAttribute('referrerpolicy', 'no-referrer'); f.title = ctx.title || 'Academia space';
+    f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');   /* يوتيوب يرفض التشغيل بلا مُحيل (خطأ 153) */ f.title = ctx.title || 'Academia space';
     f.srcdoc = html;
     /* الصفحةُ تشارك المشغّلَ أصلَه فقد تعبث بجسمه: يُنظَّف ويُعاد الإطارُ دائمًا بدل الاعتماد على ما كان */
     document.querySelectorAll('body > iframe, #f').forEach(x => x.remove());
