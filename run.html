@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Academia space runner</title>
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden}
+  #f{display:block;border:0;width:100%;height:100%;background:transparent}
+  #idle{font:14px/1.7 "IBM Plex Sans Arabic",system-ui,sans-serif;color:#6b7486;display:grid;place-items:center;height:100%;text-align:center;padding:24px;box-sizing:border-box}
+</style>
+</head>
+<body>
+<div id="idle">مشغّلُ مساحات أكاديميا — لا يعرض شيئًا خارج acdemia.com<br><span dir="ltr">Academia space runner — shows nothing outside acdemia.com</span></div>
+<script>
+/* =====================================================================
+   مشغّلُ المساحات (ROADMAP-MCP2 · م٠)
+   ---------------------------------------------------------------------
+   يعيش على نطاقٍ منفصلٍ (github.io — موقعٌ مستقلٌّ في نظر المتصفّح) فلا
+   يرى acdemia.com ولا يراه. وظيفتُه ثلاث:
+     ١. لا يعمل إلّا مضمَّنًا في acdemia.com (يفحص أصلَ الأب).
+     ٢. يستلم ملفّاتِ المساحة برسالةٍ من الموقع ويعرضها في إطارٍ مقيَّدٍ
+        (أصلٌ مجهول) يصنعه هو — فالمحتوى ليس له رابطٌ يُفتح وحده.
+     ٣. يمرّر رسائلَ «جسر أكاديميا» بين الصفحة والموقع، بحدٍّ للحجم والعدد.
+   داخل الإطار المقيَّد كلُّ شيءٍ مسموح (أيُّ موقع · مكتبة · اتّصال)؛
+   الممنوعُ الخروجُ منه فقط.
+   ===================================================================== */
+(() => {
+  'use strict';
+  const HOSTS = ['https://acdemia.com', 'https://www.acdemia.com'];
+  const DEV = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+  const okOrigin = o => HOSTS.includes(o) || DEV.test(o);
+
+  /* ١ — من يضمّنني؟ (ancestorOrigins في Chrome/Safari، والمُحيل في Firefox) */
+  if (window.top === window) return;   /* مفتوحٌ وحده: لا شيء */
+  let parentOrigin = '';
+  try {
+    const ao = location.ancestorOrigins;
+    if (ao && ao.length) parentOrigin = ao[0];
+  } catch (e) {}
+  if (!parentOrigin && document.referrer) { try { parentOrigin = new URL(document.referrer).origin; } catch (e) {} }
+  if (parentOrigin && !okOrigin(parentOrigin)) return;   /* مضمَّنٌ في غير الموقع: لا شيء */
+
+  const SANDBOX = 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-pointer-lock allow-downloads allow-presentation';
+  const ALLOW = 'fullscreen; autoplay; clipboard-read; clipboard-write; encrypted-media; picture-in-picture; camera; microphone; geolocation';
+  const MAX_MSG = 512 * 1024, MAX_RATE = 60;   /* حجمُ الرسالة · عددُها في الثانية */
+
+  let frame = null, files = {}, entry = 'index.html', ctx = {}, sdk = '', rate = { t: 0, n: 0 };
+  const toParent = m => { if (parentOrigin) parent.postMessage(m, parentOrigin); };
+
+  /* مكتبةُ الجسر تُحقن في كلّ صفحة — تُجلب مرّةً من النطاق نفسِه */
+  const sdkReady = fetch('academia.js', { cache: 'force-cache' }).then(r => r.text()).then(t => { sdk = t; }).catch(() => {});
+
+  const MIME = { css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif',
+    woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', mp3: 'audio/mpeg', mp4: 'video/mp4', webm: 'video/webm', html: 'text/html' };
+  const ext = p => (p.split('?')[0].split('#')[0].split('.').pop() || '').toLowerCase();
+  const isLocal = u => u && !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(u);
+  const norm = (base, rel) => {
+    const parts = (rel.startsWith('/') ? rel.slice(1) : (base.includes('/') ? base.replace(/[^/]*$/, '') : '') + rel).split('/'), out = [];
+    for (const s of parts) { if (s === '..') out.pop(); else if (s && s !== '.') out.push(s); }
+    return out.join('/');
+  };
+  const b64 = s => { try { return btoa(unescape(encodeURIComponent(s))); } catch (e) { return ''; } };
+  /* الملفّ: نصٌّ، أو {b64} لبِتات، أو {url} لملفٍّ محفوظٍ في خادم أكاديميا */
+  const asURL = path => {
+    const f = files[path]; if (f == null) return null;
+    if (typeof f === 'object' && f.url) return f.url;
+    const m = MIME[ext(path)] || 'application/octet-stream';
+    if (typeof f === 'object' && f.b64) return `data:${m};base64,${f.b64}`;
+    if (m === 'text/css') return `data:${m};base64,${b64(fixCSS(path, String(f)))}`;
+    return `data:${m};base64,${b64(String(f))}`;
+  };
+  const fixCSS = (path, css) => css.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (all, q, u) => {
+    if (!isLocal(u)) return all; const p = norm(path, u), d = asURL(p); return d ? `url("${d}")` : all;
+  });
+
+  /* يبني صفحةً واحدةً قائمةً بذاتها: الأوراقُ والسكربتاتُ المحلّيّة تُضمَّن، والأصولُ روابطُ data */
+  function build(path) {
+    const src = files[path]; if (typeof src !== 'string') return null;
+    const doc = new DOMParser().parseFromString(src, 'text/html');
+    doc.querySelectorAll('link[rel~="stylesheet"][href]').forEach(l => {
+      const h = l.getAttribute('href'); if (!isLocal(h)) return;
+      const p = norm(path, h), c = files[p]; if (typeof c !== 'string') return;
+      const s = doc.createElement('style'); s.textContent = fixCSS(p, c); l.replaceWith(s);
+    });
+    doc.querySelectorAll('script[src]').forEach(sc => {
+      const h = sc.getAttribute('src'); if (!isLocal(h)) return;
+      const p = norm(path, h), c = files[p]; if (typeof c !== 'string') return;
+      const s = doc.createElement('script'); [...sc.attributes].forEach(a => { if (a.name !== 'src') s.setAttribute(a.name, a.value); });
+      s.textContent = c.replace(/<\/script/gi, '<\\/script'); sc.replaceWith(s);
+    });
+    doc.querySelectorAll('[src],[poster],link[href][rel~="icon"],source[srcset],img[srcset]').forEach(el => {
+      ['src', 'poster', 'href'].forEach(a => { const v = el.getAttribute(a); if (v && isLocal(v) && !/\.html?(\?|#|$)/i.test(v)) { const d = asURL(norm(path, v)); if (d) el.setAttribute(a, d); } });
+    });
+    doc.querySelectorAll('style').forEach(s => { s.textContent = fixCSS(path, s.textContent); });
+    doc.querySelectorAll('[style]').forEach(el => el.setAttribute('style', fixCSS(path, el.getAttribute('style'))));
+    /* الجسرُ أوّلَ شيءٍ في الرأس، ومعه سياقُ المساحة */
+    const head = doc.head || doc.documentElement.insertBefore(doc.createElement('head'), doc.body);
+    const boot = doc.createElement('script');
+    boot.textContent = `window.__AC__=${JSON.stringify({ page: path, pages: Object.keys(files).filter(p => /\.html?$/i.test(p)), ctx }).replace(/</g, '\\u003c')};\n` + sdk;
+    head.insertBefore(boot, head.firstChild);
+    if (!doc.querySelector('meta[charset]')) { const m = doc.createElement('meta'); m.setAttribute('charset', 'utf-8'); head.insertBefore(m, head.firstChild); }
+    return '<!doctype html>\n' + doc.documentElement.outerHTML;
+  }
+
+  function show(path) {
+    const html = build(path);
+    if (html == null) { toParent({ t: 'ac:err', code: 'no-page', page: path }); return; }
+    const idle = document.getElementById('idle'); if (idle) idle.remove();
+    const f = document.createElement('iframe');
+    f.id = 'f'; f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
+    f.setAttribute('referrerpolicy', 'no-referrer'); f.title = ctx.title || 'Academia space';
+    f.srcdoc = html;
+    if (frame) frame.replaceWith(f); else document.body.appendChild(f);
+    frame = f; entry = path;
+    toParent({ t: 'ac:page', page: path });
+  }
+
+  window.addEventListener('message', async e => {
+    const d = e.data; if (!d || typeof d !== 'object' || typeof d.t !== 'string') return;
+    /* من الموقع */
+    if (e.source === parent) {
+      if (!okOrigin(e.origin)) return;
+      if (!parentOrigin) parentOrigin = e.origin;
+      if (e.origin !== parentOrigin) return;
+      if (d.t === 'ac:load') {
+        await sdkReady;
+        files = d.files && typeof d.files === 'object' ? d.files : {}; ctx = d.ctx || {};
+        show(typeof d.entry === 'string' && files[d.entry] != null ? d.entry : 'index.html');
+      } else if (d.t === 'ac:go' && typeof d.page === 'string') show(d.page);
+      else if (frame && frame.contentWindow) frame.contentWindow.postMessage(d, '*');   /* ردودُ الجسر وأحداثُه إلى الصفحة */
+      return;
+    }
+    /* من صفحة المساحة — هذا الإطارُ بعينه فقط */
+    if (!frame || e.source !== frame.contentWindow) return;
+    const now = Date.now(); if (now - rate.t > 1000) rate = { t: now, n: 0 };
+    if (++rate.n > MAX_RATE) { if (rate.n === MAX_RATE + 1) toParent({ t: 'ac:err', code: 'rate' }); return; }
+    let size = 0; try { size = JSON.stringify(d).length; } catch (er) { return; }
+    if (size > MAX_MSG) { toParent({ t: 'ac:err', code: 'size' }); return; }
+    if (d.t === 'ac:nav' && typeof d.page === 'string') {   /* تنقّلٌ بين صفحات المساحة */
+      const p = norm(entry, d.page.split('#')[0]); if (files[p] != null) show(p); return;
+    }
+    toParent(d);   /* كلُّ ما سواه يقرّره الموقع */
+  });
+
+  /* الموقعُ يعرف أنّ المشغّلَ جاهز */
+  sdkReady.then(() => toParent({ t: 'ac:runner', v: 1 }));
+  /* نبضُ المشغّل نفسِه: إن علّقت الصفحةُ علّق معها (نفسُ العمليّة) فيلاحظ الموقعُ انقطاعَه */
+  setInterval(() => toParent({ t: 'ac:hb', from: 'runner' }), 2000);
+})();
+</script>
+</body>
+</html>
