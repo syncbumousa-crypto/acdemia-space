@@ -117,7 +117,9 @@
     f.id = 'f'; f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
     f.setAttribute('referrerpolicy', 'no-referrer'); f.title = ctx.title || 'Academia space';
     f.srcdoc = html;
-    if (frame) frame.replaceWith(f); else document.body.appendChild(f);
+    /* الصفحةُ تشارك المشغّلَ أصلَه فقد تعبث بجسمه: يُنظَّف ويُعاد الإطارُ دائمًا بدل الاعتماد على ما كان */
+    document.querySelectorAll('body > iframe, #f').forEach(x => x.remove());
+    document.body.appendChild(f);
     frame = f; entry = path;
     toParent({ t: 'ac:page', page: path });
   }
