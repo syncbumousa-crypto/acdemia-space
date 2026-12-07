@@ -7,10 +7,12 @@
 <style>
   html,body{margin:0;height:100%;background:transparent;overflow:hidden}
   #f{display:block;border:0;width:100%;height:100%;background:transparent}
+  .emb #idle{display:none}   /* داخل الموقع: الموقعُ يرسم شاشةَ التحميل بنفسه */
   #idle{font:14px/1.7 "IBM Plex Sans Arabic",system-ui,sans-serif;color:#6b7486;display:grid;place-items:center;height:100%;text-align:center;padding:24px;box-sizing:border-box}
 </style>
 </head>
 <body>
+<script>if (window.top !== window) document.documentElement.className = 'emb';</script>
 <div id="idle">مشغّلُ مساحات أكاديميا — لا يعرض شيئًا خارج acdemia.com<br><span dir="ltr">Academia space runner — shows nothing outside acdemia.com</span></div>
 <script>
 /* =====================================================================
@@ -119,6 +121,7 @@
     const f = document.createElement('iframe');
     f.id = 'f'; f.setAttribute('sandbox', SANDBOX); f.setAttribute('allow', ALLOW);
     f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');   /* يوتيوب يرفض التشغيل بلا مُحيل (خطأ 153) */ f.title = ctx.title || 'Academia space';
+    f.addEventListener('load', () => { if (frame === f) toParent({ t: 'ac:shown', page: path }); }, { once: true });
     f.srcdoc = html;
     /* الصفحةُ تشارك المشغّلَ أصلَه فقد تعبث بجسمه: يُنظَّف ويُعاد الإطارُ دائمًا بدل الاعتماد على ما كان */
     document.querySelectorAll('body > iframe, #f').forEach(x => x.remove());

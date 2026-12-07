@@ -119,4 +119,5 @@
 
   /* نبضُ الصفحة: إن انقطع عرف الموقعُ أنّها علّقت */
   setInterval(() => post({ t: 'ac:hb', from: 'page' }), 2000);
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => post({ t: 'ac:hb', from: 'page' }), { once: true }); else post({ t: 'ac:hb', from: 'page' });   /* أوّلُ نبضٍ فورَ رسم الصفحة: تذوب شاشةُ التحميل */
 })();
