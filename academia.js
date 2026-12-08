@@ -31,6 +31,8 @@
       if (d.n === 'bank') countQ();
       if (d.n === 'zoom') { ctx.zoom = +d.d || 1; if (!(on.zoom || []).length) applyZoom(ctx.zoom); }
       if (d.n === 'view') ctx.view = d.d;
+      /* الحافّةُ الساكنة قبل تغيّر الحجم (فتحُ مساحةٍ بجانبها): الصفحةُ تُبقي ما يراه القارئ مكانه — ‎academia.anchor()‎ */
+      if (d.n === 'anchor' && d.d) window.__acAnchor = { side: d.d.side === 'right' ? 'right' : 'left', dw: +d.d.dw || 0, dh: +d.d.dh || 0, at: Date.now() };
       if (d.n === 'folder' && d.d) { const el = document.querySelector('[data-ac-folder="' + String(d.d).replace(/"/g, '') + '"]'); if (el && !(on.folder || []).length) scrollTo({ top: el.getBoundingClientRect().top + scrollY - 8, behavior: 'smooth' }); }   /* لا ‎scrollIntoView‎: يمرّر صفحةَ الموقع من فوقه أيضًا */
       emit(d.n, d.d);
     }
@@ -52,7 +54,7 @@
     bank: { count: keys => call('bank.count', keys), open: keys => call('bank.open', keys), quiz: keys => call('bank.quiz', keys) },
     progress: { items: (folder, items) => call('progress.items', { folder, items }), done: (key, v = true) => call('progress.done', { key, v: !!v }), get: () => call('progress.get') },
     onProgress: sub('progress'),
-    view: () => ctx.view || 'tree', onView: sub('view'), zoom: () => ctx.zoom || 1, onZoom: sub('zoom'),
+    view: () => ctx.view || 'tree', anchor: () => { const a = window.__acAnchor; return a && Date.now() - a.at < 1500 ? a : null; }, onView: sub('view'), zoom: () => ctx.zoom || 1, onZoom: sub('zoom'),
     timer: { start: f => call('timer.start', f), stop: f => call('timer.stop', f) },
     store: { get: k => call('store.get', k), set: (k, v) => call('store.set', { k, v }) },
   };

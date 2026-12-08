@@ -138,8 +138,11 @@ ac-canvas.is-sharp>.acv-sheet{will-change:auto}`;
       this.zoomTo = z => zoomAt(base * z, vw / 2, vh / 2);
       new ResizeObserver(() => {
         const nw = this.clientWidth, nh = this.clientHeight; if (!nw || !nh) return;
-        if (!vw || !touched) { vw = nw; vh = nh; fit(); return; }
-        x += (nw - vw) / 2; y += (nh - vh) / 2; vw = nw; vh = nh; req();   /* يبقى مركزُ النظر مكانه */
+        const A = window.academia && academia.anchor && academia.anchor();
+        if (!vw || (!touched && !A)) { vw = nw; vh = nh; fit(); return; }
+        /* بعد حركة مساحةٍ مجاورة: الحافّةُ الساكنةُ تبقى ساكنة — ما يراه القارئ لا يتحرّك. وإلّا: يبقى المركز */
+        if (A) { if (A.side === 'right') x += nw - vw; } else { x += (nw - vw) / 2; y += (nh - vh) / 2; }
+        vw = nw; vh = nh; req();
       }).observe(this);
       this.addEventListener('wheel', e => {
         e.preventDefault(); touched = true;
